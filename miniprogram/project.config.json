@@ -1,0 +1,27 @@
+{
+  "appid": "wx0000000000000000",
+  "projectname": "member-space-miniprogram",
+  "description": "会员空间平台 · 微信小程序会员端（示例工程，虚构数据）",
+  "compileType": "miniprogram",
+  "libVersion": "3.5.5",
+  "miniprogramRoot": "./",
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "ignoreDevUnusedFiles": false,
+    "packNpmManually": false,
+    "packNpmRelationList": []
+  },
+  "packOptions": {
+    "ignore": [
+      {
+        "type": "folder",
+        "value": "scripts"
+      }
+    ],
+    "include": []
+  }
+}

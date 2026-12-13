@@ -1,0 +1,165 @@
+name: frontend-ci
+
+# 触发条件
+# - pull_request：仅当 web/**、miniprogram/** 或流水线自身有改动时触发（先粗过滤，避免无关 PR 排队）
+# - push: main：合并后复跑一遍，保证主干始终绿
+# - workflow_dispatch：手工复跑（用于只重跑某一侧作业）
+# 作业级再各自按路径过滤一次（见 scripts/ci/path-filter.mjs），
+# 这样「只改了 web/**」时小程序作业会被跳过，而不是白跑 5 分钟。
+on:
+  pull_request:
+    paths:
+      - 'web/**'
+      - 'miniprogram/**'
+      - 'scripts/ci/**'
+      - '.github/workflows/frontend-ci.yml'
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# 权限最小化：本流水线只读源码，不碰 issue/PR/package/artifact 写权限以外的任何东西。
+# 不使用 secrets；构建产物只作为 artifact 上传，不发布到任何外部服务。
+permissions:
+  contents: read
+
+# 同一分支 / 同一 PR 有新提交时取消旧运行：避免排队，也避免旧运行的绿色结论覆盖新提交。
+concurrency:
+  group: frontend-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # 主包体积上限（KB，1 KB = 1024 B）。调整方法见 README「体积阈值调整」。
+  BUNDLE_MAX_KB: '800'
+
+jobs:
+  # 路径过滤：一次 checkout 之后用 git 自己算变更，不调 PR API（只需要 contents: read）。
+  changes:
+    name: path filter
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      web: ${{ steps.filter.outputs.web }}
+      miniprogram: ${{ steps.filter.outputs.miniprogram }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve changed paths
+        id: filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: node scripts/ci/path-filter.mjs
+
+  web:
+    name: web (React + TypeScript + TDesign)
+    needs: [changes]
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 9.15.4
+      - name: Setup Node 20 (pnpm store cached)
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '20'
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Install (frozen lockfile, retry on network failure)
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if pnpm install --frozen-lockfile --prefer-offline; then
+              exit 0
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              echo "::error::pnpm install 连续 3 次失败（只重试网络型失败，确定性错误照样失败）"
+              exit 1
+            fi
+            echo "::warning::pnpm install 第 ${attempt} 次失败，$((attempt * 10)) 秒后重试"
+            sleep $((attempt * 10))
+          done
+      - name: Lint (ESLint)
+        run: pnpm lint
+      - name: Typecheck (tsc --noEmit)
+        run: pnpm typecheck
+      - name: Unit test (Vitest, run once)
+        # pnpm 的简写形式 pnpm test --run 会把 --run 当成 pnpm 自己的选项而报错，
+        # 完整写法 pnpm run test --run 才能把 --run 转交给 vitest（等价于 pnpm test --run）。
+        run: pnpm run test --run
+      - name: Build (Vite)
+        run: pnpm build
+      - name: Bundle size check (fails when main bundle > BUNDLE_MAX_KB)
+        env:
+          BUNDLE_MAX_KB: ${{ env.BUNDLE_MAX_KB }}
+        run: node scripts/check-bundle-size.mjs
+      - name: Upload dist artifact (7 days)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-dist
+          # upload-artifact 的 path 相对工作区根解析，不跟随 defaults.run.working-directory
+          path: web/dist
+          retention-days: 7
+          include-hidden-files: true
+          if-no-files-found: warn
+
+  miniprogram:
+    name: miniprogram (TypeScript + TDesign)
+    needs: [changes]
+    if: needs.changes.outputs.miniprogram == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: miniprogram
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 9.15.4
+      - name: Setup Node 20 (pnpm store cached)
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '20'
+          cache: pnpm
+          cache-dependency-path: miniprogram/pnpm-lock.yaml
+      - name: Install (frozen lockfile, retry on network failure)
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if pnpm install --frozen-lockfile --prefer-offline; then
+              exit 0
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              echo "::error::pnpm install 连续 3 次失败（只重试网络型失败，确定性错误照样失败）"
+              exit 1
+            fi
+            echo "::warning::pnpm install 第 ${attempt} 次失败，$((attempt * 10)) 秒后重试"
+            sleep $((attempt * 10))
+          done
+      - name: Typecheck (tsc --noEmit)
+        run: pnpm typecheck
+      - name: Lint (ESLint)
+        run: pnpm lint
+      - name: appid must be placeholder
+        run: node scripts/check-appid.mjs

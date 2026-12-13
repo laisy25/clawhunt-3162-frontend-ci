@@ -1,0 +1,16 @@
+node_modules/
+.pnpm-store/
+
+# 构建产物（CI 里由 Vite 生成，并以 artifact 形式保留 7 天）
+web/dist/
+web/coverage/
+
+# 微信开发者工具「构建 npm」产物
+miniprogram/miniprogram_npm/
+
+# 微信开发者工具本地私有配置（可能携带真 appid，绝不入库）
+project.private.config.json
+
+*.log
+.DS_Store
+Thumbs.db

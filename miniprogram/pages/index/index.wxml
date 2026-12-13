@@ -1,0 +1,33 @@
+<view class="page">
+  <view class="page__header">
+    <text class="page__title">会员空间 · 会员端</text>
+    <text class="page__hint">示例页面（虚构测试数据）</text>
+  </view>
+
+  <input
+    class="page__search"
+    placeholder="搜索企业名 / 行业 / 园区"
+    value="{{keyword}}"
+    bindinput="onKeywordInput"
+  />
+
+  <view wx:if="{{loading}}" class="page__tip">加载中…</view>
+  <view wx:elif="{{members.length === 0}}" class="page__tip">没有匹配的会员企业。</view>
+
+  <view class="member-list">
+    <view class="member" wx:for="{{members}}" wx:key="id">
+      <view class="member__head">
+        <text class="member__name">{{item.name}}</text>
+        <t-tag theme="{{item.tier === 'gold' ? 'warning' : 'primary'}}" variant="light" size="small">
+          {{item.tier === 'gold' ? '金卡' : '银卡'}}
+        </t-tag>
+      </view>
+      <view class="member__meta">{{item.industry}} · {{item.siteName}}</view>
+      <view class="member__meta">应收（元）{{item.receivableYuan}}</view>
+    </view>
+  </view>
+
+  <view class="page__footer">
+    <t-button theme="primary" size="large" block bind:tap="onTapConnect">提交资源对接需求</t-button>
+  </view>
+</view>
