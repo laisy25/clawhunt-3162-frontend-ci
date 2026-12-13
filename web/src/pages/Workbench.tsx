@@ -56,6 +56,8 @@ export function Workbench() {
         </span>
       </div>
 
+      <p className="workbench__note">数据为虚构样例，仅用于演示工作台页面。</p>
+
       <div className="workbench__cards">
         {visibleMembers.map((member) => (
           <Card key={member.id} title={member.name} bordered hoverShadow>
