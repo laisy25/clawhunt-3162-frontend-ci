@@ -14,3 +14,6 @@ project.private.config.json
 *.log
 .DS_Store
 Thumbs.db
+
+# 交付目录里的真实运行日志/接口返回，不进公开仓库（仓库内只放 docs/ci-evidence 截图）
+evidence/
