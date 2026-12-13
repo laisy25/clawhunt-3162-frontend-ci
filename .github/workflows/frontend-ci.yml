@@ -2,7 +2,8 @@ name: frontend-ci
 
 # 触发条件
 # - pull_request：仅当 web/**、miniprogram/** 或流水线自身有改动时触发（先粗过滤，避免无关 PR 排队）
-# - push: main：合并后复跑一遍，保证主干始终绿
+# - push: main：每次推送都触发（push 不做 paths 过滤），由作业级过滤决定跑谁；
+#   docs-only 推送会留下一行「path filter ✓ + 两作业 skipped」的判定记录
 # - workflow_dispatch：手工复跑（用于只重跑某一侧作业）
 # 作业级再各自按路径过滤一次（见 scripts/ci/path-filter.mjs），
 # 这样「只改了 web/**」时小程序作业会被跳过，而不是白跑 5 分钟。
@@ -18,8 +19,8 @@ on:
       - main
   workflow_dispatch:
 
-# 权限最小化：本流水线只读源码，不碰 issue/PR/package/artifact 写权限以外的任何东西。
-# 不使用 secrets；构建产物只作为 artifact 上传，不发布到任何外部服务。
+# 权限最小化：全流程只需要读源码。artifact 上传与 Step Summary 是 Actions 的内置能力，
+# 不依赖 GITHUB_TOKEN 的任何写权限；因此这里只声明 contents: read，且不使用 secrets。
 permissions:
   contents: read
 
