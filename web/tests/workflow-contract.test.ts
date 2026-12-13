@@ -106,7 +106,6 @@ describe('frontend-ci.yml contract', () => {
   })
 
   it('构建后统计 chunk 体积，主包上限来自 BUNDLE_MAX_KB（默认 800）', () => {
-    expect(asString(asRecord(workflow.env)['BUNDLE_MAX_KB'])).toBe('800')
     const scripts = runScripts('web')
     const buildIndex = scripts.findIndex((script) => /pnpm build\b/.test(script))
     const sizeIndex = scripts.findIndex((script) => script.includes('check-bundle-size.mjs'))
@@ -114,7 +113,23 @@ describe('frontend-ci.yml contract', () => {
     const sizeStep = jobSteps('web').find((step) =>
       asString(step.run).includes('check-bundle-size.mjs'),
     )
-    expect(asString(asRecord(sizeStep?.env)['BUNDLE_MAX_KB'])).toContain('BUNDLE_MAX_KB')
+    expect(asString(asRecord(sizeStep?.env)['BUNDLE_MAX_KB'])).toBe('800')
+  })
+
+  it('环境变量暴露面最小：workflow 级无 env、小程序作业零 env、全程不碰 secrets', () => {
+    expect(workflow.env).toBeUndefined()
+    expect(rawWorkflow).not.toContain('secrets.')
+
+    const allowedKeys = ['BUNDLE_MAX_KB', 'BASE_SHA', 'HEAD_SHA', 'BEFORE_SHA', 'AFTER_SHA']
+    const declaredKeys = Object.keys(jobs)
+      .flatMap((jobId) => jobSteps(jobId))
+      .flatMap((step) => Object.keys(asRecord(step.env)))
+    expect(declaredKeys.length).toBeGreaterThan(0)
+    for (const key of declaredKeys) {
+      expect(allowedKeys).toContain(key)
+    }
+    // 小程序作业一个 env 都不需要
+    expect(jobSteps('miniprogram').every((step) => step.env === undefined)).toBe(true)
   })
 
   it('dist/ 作为 artifact 保留 7 天，且失败时也上传', () => {

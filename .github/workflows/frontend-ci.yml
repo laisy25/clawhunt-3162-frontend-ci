@@ -28,9 +28,8 @@ concurrency:
   group: frontend-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  # 主包体积上限（KB，1 KB = 1024 B）。调整方法见 README「体积阈值调整」。
-  BUNDLE_MAX_KB: '800'
+# 刻意不在 workflow 级定义 env：GitHub 会在每个步骤的日志头部渲染该步骤可见的 env，
+# 级别越低暴露面越小。BUNDLE_MAX_KB 只挂在真正使用它的那一个步骤上（默认值见步骤与脚本）。
 
 jobs:
   # 路径过滤：一次 checkout 之后用 git 自己算变更，不调 PR API（只需要 contents: read）。
@@ -106,7 +105,9 @@ jobs:
         run: pnpm build
       - name: Bundle size check (fails when main bundle > BUNDLE_MAX_KB)
         env:
-          BUNDLE_MAX_KB: ${{ env.BUNDLE_MAX_KB }}
+          # 主包体积上限（KB，1 KB = 1024 B）。调整方法见 README「体积阈值调整」。
+          # 只在这一步声明，日志里也就只出现这一个非敏感阈值，其它 env 一律不打印。
+          BUNDLE_MAX_KB: '800'
         run: node scripts/check-bundle-size.mjs
       - name: Upload dist artifact (7 days)
         if: always()
