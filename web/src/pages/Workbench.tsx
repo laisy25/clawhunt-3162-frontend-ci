@@ -25,6 +25,8 @@ export function Workbench() {
 
   const visibleMembers = useMemo(() => filterMembers(MOCK_MEMBERS, keyword), [keyword])
   const stats = useMemo(() => summarize(visibleMembers), [visibleMembers])
+  // 故意制造的类型错误（演示用）：number 赋给 string
+  const memberCountLabel: string = visibleMembers.length
 
   return (
     <div className="workbench">
@@ -45,6 +47,7 @@ export function Workbench() {
         <span>
           会员企业 <strong>{stats.total}</strong> 家
         </span>
+        <span data-testid="member-count-label">{memberCountLabel}</span>
         <span>
           金卡 <strong>{stats.gold}</strong>
         </span>
