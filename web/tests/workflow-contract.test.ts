@@ -138,6 +138,23 @@ describe('frontend-ci.yml contract', () => {
     expect(jobSteps('miniprogram').every((step) => step.env === undefined)).toBe(true)
   })
 
+  it('pnpm install 只重试网络型失败：确定性失败（锁文件不一致等）第一次就退出', () => {
+    for (const jobId of ['web', 'miniprogram']) {
+      const install = jobSteps(jobId).find((step) => asString(step.run).includes('pnpm install'))
+      expect(install, `${jobId} 作业缺少 install 步骤`).toBeDefined()
+      const script = asString(install?.run)
+      expect(script).toContain('--frozen-lockfile')
+      // 必须真的按错误内容分流，而不是无条件重试三次
+      expect(script).toMatch(/grep -qiE/)
+      expect(script).toMatch(/ECONNRESET/)
+      expect(script).toMatch(/ENOTFOUND/)
+      expect(script).toContain('不重试')
+      // 重试上限仍是 3 次、退避 10s/20s
+      expect(script).toContain('for attempt in 1 2 3')
+      expect(script).toContain('sleep $((attempt * 10))')
+    }
+  })
+
   it('dist/ 作为 artifact 保留 7 天，且失败时也上传', () => {
     const upload = jobSteps('web').find((step) =>
       asString(step.uses).startsWith('actions/upload-artifact@'),

@@ -95,6 +95,15 @@ export function buildSizeReport({ manifest, maxKb, statFile }) {
     [...graphKeys].map(statKey).filter((item) => isJs(item.file)),
   ).sort(bySizeDesc)
 
+  // 主包为空只可能是「产物名不是 .js」（例如有人把 entryFileNames 改成 [name].mjs）：
+  // 这时候统计不到任何字节，若继续走判定就会以 0 B 静默通过——门禁谎报通过比失败更危险。
+  if (mainFiles.length === 0) {
+    throw new Error(
+      `入口 chunk（${entryKey}，file=${manifest[entryKey]?.file ?? '缺失'}）里没有 .js 产物，无法统计主包体积；` +
+        `请确认 vite 的 entryFileNames 仍产出 .js（本脚本只统计 .js）`,
+    )
+  }
+
   const allFiles = dedupeByFile(keys.map(statKey))
   const lazyFiles = allFiles
     .filter((item) => isJs(item.file) && !mainFiles.some((main) => main.file === item.file))

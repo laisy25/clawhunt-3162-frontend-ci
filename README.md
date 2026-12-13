@@ -59,7 +59,7 @@ node scripts/check-appid.mjs                  # appid 必须是占位值
 
 **缓存.** `actions/setup-node` 的 `cache: pnpm` 按各自 `pnpm-lock.yaml`（`web/pnpm-lock.yaml`、`miniprogram/pnpm-lock.yaml`）缓存 pnpm store；安装一律 `--frozen-lockfile`，锁文件与 `package.json` 不一致时直接失败而不是偷偷升级。
 
-**失败重试.** 只重试**网络型**依赖拉取（`pnpm install` 最多 3 次，10s/20s 退避）。lint / typecheck / test / build / 体积检查 / appid 检查这类确定性步骤**一次都不重试**——重试确定性失败只会把真问题藏起来。作业另有 `timeout-minutes`（web 25、miniprogram 20、path filter 5），挂死不会一直占 runner。
+**失败重试.** 只重试**网络型**依赖拉取（`pnpm install` 最多 3 次，10s/20s 退避）：脚本按 `ECONNRESET` / `ETIMEDOUT` / `EAI_AGAIN` / `ENOTFOUND` / `503` / `429` 等错误特征分流，命中才重试；**锁文件不一致、依赖 404 这类确定性失败第一次就 `exit 1`**，不浪费 30 秒也不掩盖真问题。lint / typecheck / test / build / 体积检查 / appid 检查这类确定性步骤**一次都不重试**。作业另有 `timeout-minutes`（web 25、miniprogram 20、path filter 5），挂死不会一直占 runner。
 
 **权限最小化.** `permissions: { contents: read }`，全程不引用 `secrets`、不发包、不评论 PR、不写 issue；checkout 带 `persist-credentials: false`，避免后续步骤拿到可写 token。第三方 action 一律固定到 40 位提交 SHA（`actions/checkout@11bd719…` v4.2.2、`pnpm/action-setup@a7487c7…` v4.1.0、`actions/setup-node@49933ea…` v4.4.0、`actions/upload-artifact@ea165f8…` v4.6.2）。
 

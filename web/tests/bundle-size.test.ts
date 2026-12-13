@@ -80,6 +80,16 @@ describe('主包体积口径', () => {
     expect(result.summary).toContain('FAIL（超限）')
   })
 
+  it('入口产物不是 .js（统计不到字节）时抛错，不允许以 0 B 静默通过', () => {
+    expect(() =>
+      buildSizeReport({
+        manifest: { 'index.html': { file: 'assets/index-aaa.mjs', isEntry: true } },
+        maxKb: 800,
+        statFile,
+      }),
+    ).toThrow(/没有 \.js 产物/)
+  })
+
   it('找不到入口 chunk 时抛错（由命令行转成退出码 2）', () => {
     expect(() => buildSizeReport({ manifest: { 'a.js': { file: 'a.js' } }, maxKb: 800, statFile })).toThrow(
       /isEntry/,

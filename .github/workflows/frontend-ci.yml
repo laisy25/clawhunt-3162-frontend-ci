@@ -83,18 +83,26 @@ jobs:
           node-version: '20'
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
-      - name: Install (frozen lockfile, retry on network failure)
+      - name: Install (frozen lockfile, retries network errors only)
         run: |
           set -euo pipefail
+          log="${RUNNER_TEMP}/pnpm-install.log"
+          # 只有网络型错误才重试：锁文件不一致、依赖 404 这类确定性失败第一次就退出。
+          # 盲重试它们只会把失败拖长 30 秒，还把真问题埋在重试噪音里。
+          network_pattern='ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|ECONNREFUSED|socket hang up|network timeout|Client network socket disconnected|50[234] |429 Too Many Requests'
           for attempt in 1 2 3; do
-            if pnpm install --frozen-lockfile --prefer-offline; then
+            if pnpm install --frozen-lockfile --prefer-offline 2>&1 | tee "${log}"; then
               exit 0
             fi
-            if [ "${attempt}" -eq 3 ]; then
-              echo "::error::pnpm install 连续 3 次失败（只重试网络型失败，确定性错误照样失败）"
+            if ! grep -qiE "${network_pattern}" "${log}"; then
+              echo "::error::pnpm install 失败且不是网络型错误（如锁文件不一致、依赖 404），按确定性失败处理，不重试"
               exit 1
             fi
-            echo "::warning::pnpm install 第 ${attempt} 次失败，$((attempt * 10)) 秒后重试"
+            if [ "${attempt}" -eq 3 ]; then
+              echo "::error::pnpm install 连续 3 次网络型失败，请稍后重跑"
+              exit 1
+            fi
+            echo "::warning::pnpm install 第 ${attempt} 次网络型失败，$((attempt * 10)) 秒后重试"
             sleep $((attempt * 10))
           done
       - name: Lint (ESLint)
@@ -148,18 +156,26 @@ jobs:
           node-version: '20'
           cache: pnpm
           cache-dependency-path: miniprogram/pnpm-lock.yaml
-      - name: Install (frozen lockfile, retry on network failure)
+      - name: Install (frozen lockfile, retries network errors only)
         run: |
           set -euo pipefail
+          log="${RUNNER_TEMP}/pnpm-install.log"
+          # 只有网络型错误才重试：锁文件不一致、依赖 404 这类确定性失败第一次就退出。
+          # 盲重试它们只会把失败拖长 30 秒，还把真问题埋在重试噪音里。
+          network_pattern='ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|ECONNREFUSED|socket hang up|network timeout|Client network socket disconnected|50[234] |429 Too Many Requests'
           for attempt in 1 2 3; do
-            if pnpm install --frozen-lockfile --prefer-offline; then
+            if pnpm install --frozen-lockfile --prefer-offline 2>&1 | tee "${log}"; then
               exit 0
             fi
-            if [ "${attempt}" -eq 3 ]; then
-              echo "::error::pnpm install 连续 3 次失败（只重试网络型失败，确定性错误照样失败）"
+            if ! grep -qiE "${network_pattern}" "${log}"; then
+              echo "::error::pnpm install 失败且不是网络型错误（如锁文件不一致、依赖 404），按确定性失败处理，不重试"
               exit 1
             fi
-            echo "::warning::pnpm install 第 ${attempt} 次失败，$((attempt * 10)) 秒后重试"
+            if [ "${attempt}" -eq 3 ]; then
+              echo "::error::pnpm install 连续 3 次网络型失败，请稍后重跑"
+              exit 1
+            fi
+            echo "::warning::pnpm install 第 ${attempt} 次网络型失败，$((attempt * 10)) 秒后重试"
             sleep $((attempt * 10))
           done
       - name: Typecheck (tsc --noEmit)
