@@ -32,6 +32,24 @@ const ZERO_SHA = /^0+$/
 const git = (args) =>
   execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
 
+/**
+ * 算变更文件列表。基线提交读不到时（force-push、before 已被回收、PR 的 base 没被 fetch 下来）
+ * git 会直接报错；这里按「无法判定 → 全部命中」处理，绝不让路径过滤把整条流水线搞红。
+ * @param {string[]} args
+ * @returns {string[] | null}
+ */
+function changedFilesByDiff(args) {
+  try {
+    const output = git(args)
+    return output === '' ? [] : output.split('\n')
+  } catch (error) {
+    console.log(
+      `::warning::git ${args.join(' ')} 失败，按「无法判定 → 两个作业都跑」处理：${error.message}`,
+    )
+    return null
+  }
+}
+
 /** @returns {string[] | null} null 表示「无法判定 → 全部命中」 */
 function changedFiles() {
   if (eventName === 'workflow_dispatch') return null
@@ -41,12 +59,12 @@ function changedFiles() {
       return null
     }
     // 三点 diff：只算 PR 自己引入的改动，不含 base 分支后续提交
-    return git(['diff', '--name-only', '--no-renames', `${baseSha}...${headSha}`]).split('\n')
+    return changedFilesByDiff(['diff', '--name-only', '--no-renames', `${baseSha}...${headSha}`])
   }
 
   if (eventName === 'push') {
     if (beforeSha === '' || ZERO_SHA.test(beforeSha)) return null
-    return git(['diff', '--name-only', '--no-renames', beforeSha, afterSha]).split('\n')
+    return changedFilesByDiff(['diff', '--name-only', '--no-renames', beforeSha, afterSha])
   }
 
   return null

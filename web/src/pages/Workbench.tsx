@@ -59,14 +59,14 @@ export function Workbench() {
       <div className="workbench__cards">
         {visibleMembers.map((member) => (
           <Card key={member.id} title={member.name} bordered hoverShadow>
-            <p className="workbench__meta">
+            <div className="workbench__meta">
               <Tag theme={TIER_THEME[member.tier]} variant="light">
                 {TIER_LABEL[member.tier]}
               </Tag>
               <span>{member.industry}</span>
               <span>{member.siteName}</span>
               <span>应收（元）{centsToYuan(member.receivableCents)}</span>
-            </p>
+            </div>
           </Card>
         ))}
       </div>

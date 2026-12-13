@@ -11,8 +11,9 @@
 scripts/ci/path-filter.mjs          # 作业级路径过滤（git diff，不用 PR API）
 web/                                # 工作台示例工程（Vite + React18 + TS + TDesign）
   src/App.tsx, src/pages/Workbench.tsx, src/lib/members.ts
-  tests/                            # Vitest：业务规则 + 页面交互 + 流水线契约测试
-  scripts/check-bundle-size.mjs     # 构建体积统计与阈值门禁
+  tests/                            # Vitest：业务规则 + 页面交互 + 流水线契约 + 体积口径
+  scripts/check-bundle-size.mjs     # 构建体积统计与阈值门禁（命令行外壳）
+  scripts/lib/bundle-size.mjs       # 体积口径的纯逻辑（主图/去重/CSS 分表/边界），有单测
 miniprogram/                        # 小程序示例工程（微信原生 + TS + TDesign 小程序组件）
   pages/index/index.{ts,json,wxml,wxss}
   services/members.ts               # 会员列表接口桩（后续工单替换）
@@ -52,7 +53,7 @@ node scripts/check-appid.mjs                  # appid 必须是占位值
 
 ## 流水线说明
 
-**触发条件.** `pull_request` 仅在 `web/**`、`miniprogram/**`、`scripts/ci/**`、流水线自身变更时触发；`push: main` 复跑主干；`workflow_dispatch` 手工复跑。PR 里再用 `scripts/ci/path-filter.mjs` 做一次**作业级**过滤（`web/**` 与 `miniprogram/**` 各算各的），所以「只改 web」不会白跑小程序作业，反之亦然；流水线自身或 `scripts/ci/` 变更时两个作业都跑。
+**触发条件.** `pull_request` 仅在 `web/**`、`miniprogram/**`、`scripts/ci/**`、`.github/workflows/**` 变更时触发；`push: main` 复跑主干；`workflow_dispatch` 手工复跑。PR 里再用 `scripts/ci/path-filter.mjs` 做一次**作业级**过滤（`web/**` 与 `miniprogram/**` 各算各的），所以「只改 web」不会白跑小程序作业，反之亦然；流水线自身或 `scripts/ci/` 变更时两个作业都跑——这就是 PR 侧写 `.github/workflows/**` 而不是单指本文件的原因：粗过滤与作业级过滤的口径必须一致，否则「改了同目录的另一个 workflow」会被判成该跑、却根本没触发。
 
 **并发控制.** `concurrency.group = frontend-ci-<workflow>-<github.ref>` + `cancel-in-progress: true`：同一分支/PR 有新提交时立刻取消旧运行，既省额度，也避免旧运行的绿色结论盖住新提交。
 
@@ -68,11 +69,12 @@ node scripts/check-appid.mjs                  # appid 必须是占位值
 
 ## 体积阈值调整（BUNDLE_MAX_KB）
 
-- **定义.** 主包 = Vite manifest 里 `isEntry` 的入口加上它的**静态 import 图**，也就是首屏必然下载并解析的 JS；懒加载 chunk 不计入（否则「拆包」会被误当成「变瘦」）。单位 KB = 1024 B，比较的是**原始字节**（非 gzip）。
-- **默认值.** 800。`web/scripts/check-bundle-size.mjs` 的 `DEFAULT_MAX_KB` 与环境变量缺省都取 800；流水线里 `BUNDLE_MAX_KB` 只出现在体积检查那一步的 `env` 上。
+- **定义.** 主包 = Vite manifest 里 `isEntry` 的入口加上它的**静态 import 图**，也就是首屏必然下载并解析的 JS；懒加载 chunk 不计入（否则「拆包」会被误当成「变瘦」）。单位 KB = 1024 B，比较的是**原始字节**（非 gzip）。同一输出文件被 manifest 里多个 key 登记时（`index.html` 与 `src/main.tsx` 很常见），按文件路径**去重后再求和**，不会重复累加。
+- **边界规则.** 主包原始字节**严格大于** `BUNDLE_MAX_KB × 1024` 才失败；**刚好等于上限算通过**（工单原文是「主包超过 `BUNDLE_MAX_KB` 时失败」）。这条边界与默认值一起由 `web/tests/bundle-size.test.ts` 锁定。
+- **默认值.** 800。`web/scripts/lib/bundle-size.mjs` 的 `DEFAULT_MAX_KB` 与环境变量缺省都取 800；流水线里 `BUNDLE_MAX_KB` 只出现在体积检查那一步的 `env` 上。
 - **怎么调.** 改 `.github/workflows/frontend-ci.yml` 里该步骤的 `BUNDLE_MAX_KB` 值，或本地 `BUNDLE_MAX_KB=1200 node scripts/check-bundle-size.mjs` 先试算；要长期放宽/收紧就改这一个数字，别去改脚本。
 - **超限行为.** 作业失败，并在日志、`GITHUB_STEP_SUMMARY`、`dist/bundle-report.txt` 三处打印实际体积、gzip 体积、每个 chunk 的体积与超出量。
-- **当前实测.** 主包 238.0 KB（243,687 B，gzip 77.4 KB），占阈值 30%。CSS 85.7 KB 单列一张表但**不计入**主包（它是渲染阻塞资源，和 JS 的解析执行成本不是一回事；若团队要把 CSS 算进去，改脚本里 `mainFiles` 的过滤条件即可）。
+- **当前实测.** 主包 238.0 KB（243,689 B，gzip 79,276 B ≈ 77.4 KB），占阈值 29.7%。CSS **83.7 KB（85,718 B）**在报告的「样式与静态资源（不计入主包）」表里单列，但**不计入**主包（它是渲染阻塞资源，和 JS 的解析执行成本不是一回事；若团队要把 CSS 算进去，把 `web/scripts/lib/bundle-size.mjs` 里 `styleFiles` 并进主包即可）。注意 Vite 控制台打印的是十进制 kB（`85.72 kB` 就是 85,718 B），本脚本统一按 1024 换算，两处数字不要混着看。
 
 ## appid 约定（发布流程注入）
 
@@ -104,6 +106,16 @@ node scripts/check-appid.mjs                  # appid 必须是占位值
 - `05-main-push-all-green.png` —— main 推送复跑成功
 
 原始日志（`gh run view <id> --log`）见交付目录的 `evidence/ci-run-*.log`。
+
+> 表里的体积数字是各自那次运行的实测值，会随源码变动：PR#1 那次的 head 是更早的提交，日志为
+> 238.1 KB（243,797 B）；最终提交为 238.0 KB（243,689 B）。差的只是源码差异，不是统计口径。
+
+## 路径过滤的判定边界
+
+- `pull_request`：用 `git diff <base>...<head>`（三点）只算 PR 自己引入的改动；`base`/`head` 缺失或全零时视为「无法判定 → 两个作业都跑」。
+- `push`：用 `git diff <before>..<after>`；新分支（`before` 全零）同样回退为「都跑」。
+- **基线提交已不在历史里时**（force-push、`before` 被 GC、PR 的 base 没被 fetch 下来）`git diff` 会报错。脚本捕获后打一条 warning 并回退为「两个作业都跑」，绝不会让路径过滤本身把流水线搞红——过滤只该决定「跳过谁」，不该决定「失败」。
+- `workflow_dispatch`：不判定，两个作业都跑。
 
 ## 已知限制
 

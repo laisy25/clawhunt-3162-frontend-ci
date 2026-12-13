@@ -33,9 +33,15 @@ const pullRequestPaths = asArray(asRecord(triggers.pull_request).paths).map(asSt
 const allScripts = Object.keys(jobs).flatMap((jobId) => runScripts(jobId))
 
 describe('frontend-ci.yml contract', () => {
-  it('触发条件：PR 按三个路径过滤，main 推送与手工触发也覆盖', () => {
+  it('触发条件：PR 按四个路径过滤，main 推送与手工触发也覆盖', () => {
     expect(pullRequestPaths).toEqual(
-      expect.arrayContaining(['web/**', 'miniprogram/**', '.github/workflows/frontend-ci.yml']),
+      expect.arrayContaining([
+        'web/**',
+        'miniprogram/**',
+        'scripts/ci/**',
+        // 整个 .github/workflows/ 都要触发，口径与 path-filter.mjs 的 INFRA_PREFIXES 一致
+        '.github/workflows/**',
+      ]),
     )
     expect(asArray(asRecord(triggers.push).branches)).toContain('main')
     expect(triggers).toHaveProperty('workflow_dispatch')

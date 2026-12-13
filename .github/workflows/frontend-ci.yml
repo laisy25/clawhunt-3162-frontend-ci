@@ -1,7 +1,10 @@
 name: frontend-ci
 
 # 触发条件
-# - pull_request：仅当 web/**、miniprogram/** 或流水线自身有改动时触发（先粗过滤，避免无关 PR 排队）
+# - pull_request：仅当 web/**、miniprogram/**、scripts/ci/** 或 .github/workflows/** 有改动时触发
+#   （先粗过滤，避免无关 PR 排队）。这里刻意写 .github/workflows/** 而不是单指本文件：
+#   作业级过滤把整个 .github/workflows/ 当基础设施改动，两边口径必须一致，否则
+#   「改了同目录的另一个 workflow」会被判成该跑、却因为 PR 过滤根本没触发。
 # - push: main：每次推送都触发（push 不做 paths 过滤），由作业级过滤决定跑谁；
 #   docs-only 推送会留下一行「path filter ✓ + 两作业 skipped」的判定记录
 # - workflow_dispatch：手工复跑（用于只重跑某一侧作业）
@@ -13,7 +16,7 @@ on:
       - 'web/**'
       - 'miniprogram/**'
       - 'scripts/ci/**'
-      - '.github/workflows/frontend-ci.yml'
+      - '.github/workflows/**'
   push:
     branches:
       - main
