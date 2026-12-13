@@ -4,6 +4,7 @@ interface MemberView extends MemberItem {
   receivableYuan: string
 }
 
+// 第二轮复核正例：同时改 web/** 与 miniprogram/**，两个作业都应实际运行
 const toView = (member: MemberItem): MemberView => ({
   ...member,
   receivableYuan: formatYuan(member.receivableCents),
