@@ -89,13 +89,21 @@ node scripts/check-appid.mjs                  # appid 必须是占位值
 
 | 场景 | 运行 | 结论 |
 | --- | --- | --- |
-| PR#1 正例（两个作业都跑） | `actions/runs/49123656206` | success（web 32s / miniprogram 13s） |
-| PR#2 类型错误 | `actions/runs/49123663987` | failure 于 `Typecheck (tsc --noEmit)`：`TS2322` |
-| PR#3 主包超限 | `actions/runs/49123669544` | failure 于 `Bundle size check`：1475.0 KB > 800 KB |
-| PR#4 appid 非占位 | `actions/runs/49123674726` | failure 于 `appid must be placeholder` |
-| main 推送 | `actions/runs/49123069249` | success（两个作业都跑） |
+| PR[#1](https://github.com/laisy25/clawhunt-3162-frontend-ci/pull/1) 正例（两个作业都跑） | [runs/49124332618](https://github.com/laisy25/clawhunt-3162-frontend-ci/actions/runs/49124332618) | success（path filter 13s / web 33s / miniprogram 16s；notice「主包 238.1 KB 未超过上限 800 KB」） |
+| PR[#2](https://github.com/laisy25/clawhunt-3162-frontend-ci/pull/2) 类型错误 | [runs/49124338344](https://github.com/laisy25/clawhunt-3162-frontend-ci/actions/runs/49124338344) | failure 于 `Typecheck (tsc --noEmit)`：`Type 'number' is not assignable to type 'string'`（exit code 2） |
+| PR[#3](https://github.com/laisy25/clawhunt-3162-frontend-ci/pull/3) 主包超限 | [runs/49124344742](https://github.com/laisy25/clawhunt-3162-frontend-ci/actions/runs/49124344742) | failure 于 `Bundle size check`：`主包 1475.0 KB (1510414 B) 超过上限 800 KB，超出 675.0 KB` |
+| PR[#4](https://github.com/laisy25/clawhunt-3162-frontend-ci/pull/4) appid 非占位 | [runs/49124351551](https://github.com/laisy25/clawhunt-3162-frontend-ci/actions/runs/49124351551) | failure 于 `appid must be placeholder`（web 作业按路径过滤跳过，0s） |
+| main 推送 | [runs/49124271468](https://github.com/laisy25/clawhunt-3162-frontend-ci/actions/runs/49124271468) | success（两个作业都跑） |
 
-截图见 `docs/ci-evidence/`。所有运行都在公开仓库 <https://github.com/laisy25/clawhunt-3162-frontend-ci> 上，可匿名打开。
+截图（`docs/ci-evidence/`，均为公开仓库的运行页，未登录可直接打开）：
+
+- `01-pr1-all-green.png` —— 两个作业同时绿 + 体积 notice + artifact
+- `02-pr2-typecheck-fail.png` —— 红在 `Typecheck (tsc --noEmit)`，注解给出 TS 报错
+- `03-pr3-bundle-size-fail.png` —— 红在 `Bundle size check`，注解给出实际体积
+- `04-pr4-appid-fail.png` —— 红在 `appid must be placeholder`，web 作业 skipped
+- `05-main-push-all-green.png` —— main 推送复跑成功
+
+原始日志（`gh run view <id> --log`）见交付目录的 `evidence/ci-run-*.log`。
 
 ## 已知限制
 
